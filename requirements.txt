@@ -1,0 +1,5 @@
+flask==3.0.0
+duckduckgo_search==6.3.5
+gunicorn==22.0.0
+requests==2.31.0
+beautifulsoup4==4.12.3

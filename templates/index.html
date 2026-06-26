@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Skill 搜索引擎</title>
+<style>
+  :root {
+    --bg: #f8f9fb;
+    --card: #fff;
+    --text: #1a1a2e;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --accent: #4f46e5;
+    --accent-light: #eef2ff;
+    --green: #059669;
+    --green-light: #ecfdf5;
+    --orange: #ea580c;
+    --orange-light: #fff7ed;
+    --purple: #7c3aed;
+    --purple-light: #f5f3ff;
+    --red: #dc2626;
+    --radius: 12px;
+    --shadow: 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; background:var(--bg); color:var(--text); line-height:1.6; }
+  .app { max-width: 1200px; margin: 0 auto; padding: 24px 20px; }
+
+  /* Header */
+  .header { text-align: center; margin-bottom: 32px; }
+  .header h1 { font-size: 28px; font-weight: 700; letter-spacing: -.5px; }
+  .header p { color: var(--muted); margin-top: 6px; font-size: 15px; }
+
+  /* Search */
+  .search-wrap { display: flex; gap: 10px; max-width: 640px; margin: 0 auto 32px; }
+  .search-wrap input { flex: 1; padding: 12px 18px; border: 2px solid var(--border); border-radius: var(--radius); font-size: 16px; outline: none; transition: border-color .2s; }
+  .search-wrap input:focus { border-color: var(--accent); }
+  .search-wrap button { padding: 12px 28px; background: var(--accent); color: #fff; border: none; border-radius: var(--radius); font-size: 16px; font-weight: 600; cursor: pointer; transition: opacity .2s; }
+  .search-wrap button:hover { opacity: .9; }
+  .search-wrap button:disabled { opacity: .5; cursor: not-allowed; }
+  .result-count { text-align: center; color: var(--muted); font-size: 14px; margin-top: -20px; margin-bottom: 20px; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 2px; margin-bottom: 24px; border-bottom: 2px solid var(--border); }
+  .tab { padding: 10px 22px; cursor: pointer; font-size: 15px; font-weight: 500; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all .2s; background: none; border-top: none; border-left: none; border-right: none; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* Cards */
+  .card { background: var(--card); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); margin-bottom: 12px; border: 1px solid var(--border); transition: box-shadow .2s; }
+  .card:hover { box-shadow: 0 4px 12px rgba(0,0,0,.08); }
+  .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .card-title { font-size: 16px; font-weight: 600; color: var(--accent); text-decoration: none; word-break: break-word; }
+  .card-title:hover { text-decoration: underline; }
+  .card-source { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .card-snippet { font-size: 14px; color: #4b5563; margin-top: 8px; line-height: 1.5; }
+  .card-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .tag { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 500; }
+  .tag-cat { background: var(--accent-light); color: var(--accent); }
+  .tag-diff { background: var(--green-light); color: var(--green); }
+  .tag-diff.进阶 { background: var(--orange-light); color: var(--orange); }
+  .tag-diff.专业 { background: #fef2f2; color: var(--red); }
+  .tag-tool { background: var(--purple-light); color: var(--purple); }
+  .card-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .btn { padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid var(--border); background: #fff; color: var(--text); transition: all .15s; }
+  .btn:hover { background: #f9fafb; }
+  .btn-save { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-save:hover { opacity: .9; }
+  .btn-saved { background: var(--green); color: #fff; border-color: var(--green); }
+  .btn-danger { color: var(--red); border-color: #fecaca; }
+  .btn-danger:hover { background: #fef2f2; }
+
+  /* Saved panel */
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; align-items: center; }
+  .filter-select { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 13px; background: #fff; outline: none; cursor: pointer; }
+  .stats-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .stat-chip { padding: 4px 12px; border-radius: 20px; font-size: 12px; background: var(--accent-light); color: var(--accent); cursor: pointer; border: none; }
+  .stat-chip:hover { opacity: .8; }
+
+  .export-bar { display: flex; gap: 8px; margin-bottom: 16px; }
+  .note-input { width: 100%; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; margin-top: 8px; outline: none; }
+  .note-input:focus { border-color: var(--accent); }
+
+  /* History list */
+  .history-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+  .history-query { color: var(--accent); cursor: pointer; font-weight: 500; }
+  .history-query:hover { text-decoration: underline; }
+  .history-time { color: var(--muted); font-size: 12px; }
+
+  /* Loading */
+  .spinner { display: inline-block; width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-wrap { text-align: center; padding: 40px; color: var(--muted); }
+  .empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .empty-icon { font-size: 48px; margin-bottom: 12px; }
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1f2937; color: #fff; padding: 10px 20px; border-radius: 10px; font-size: 14px; z-index: 999; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+
+  /* Responsive */
+  @media (max-width: 640px) {
+    .app { padding: 16px 12px; }
+    .search-wrap { flex-direction: column; }
+    .tabs { overflow-x: auto; }
+    .card-header { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <h1>🔍 AI Skill 搜索引擎</h1>
+    <p>搜全网 AI 技巧 → 自动分类 → 一键保存 → 导出文档</p>
+  </div>
+
+  <!-- Search -->
+  <div class="search-wrap">
+    <input type="text" id="searchInput" placeholder="搜什么？例如：小红书爆款标题 AI方法 / AI做PPT / Midjourney海报" autofocus>
+    <button id="searchBtn" onclick="doSearch()">搜索</button>
+  </div>
+  <div class="result-count" id="resultCount"></div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" data-tab="search">🔎 搜索结果</button>
+    <button class="tab" data-tab="saved">📂 我的收藏 <span id="savedBadge" style="font-size:12px;opacity:.6"></span></button>
+    <button class="tab" data-tab="history">🕐 搜索历史</button>
+  </div>
+
+  <!-- Search Results Panel -->
+  <div id="panelSearch">
+    <div id="searchResults"></div>
+  </div>
+
+  <!-- Saved Panel -->
+  <div id="panelSaved" style="display:none">
+    <div class="export-bar">
+      <button class="btn" onclick="exportData('csv')">📥 导出 CSV</button>
+      <button class="btn" onclick="exportData('markdown')">📥 导出 Markdown</button>
+    </div>
+    <div class="stats-bar" id="statsBar"></div>
+    <div class="filters">
+      <select class="filter-select" id="filterCat" onchange="loadSaved()">
+        <option value="">全部场景</option>
+        <option>职场办公</option><option>自媒体创作</option><option>电商运营</option>
+        <option>编程开发</option><option>设计创意</option><option>生活效率</option>
+        <option>学习辅助</option><option>营销推广</option><option>其他</option>
+      </select>
+      <select class="filter-select" id="filterDiff" onchange="loadSaved()">
+        <option value="">全部难度</option>
+        <option>入门</option><option>进阶</option><option>专业</option>
+      </select>
+      <input type="text" class="filter-select" id="filterSearch" placeholder="搜索已收藏..." style="flex:1;min-width:140px" onkeyup="debounceSearch()">
+    </div>
+    <div id="savedResults"></div>
+  </div>
+
+  <!-- History Panel -->
+  <div id="panelHistory" style="display:none">
+    <div id="historyResults"></div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── State ──
+let currentTab = "search";
+let searchResults = [];
+let savedIds = new Set();
+
+// ── Tab switching ──
+document.querySelectorAll(".tab").forEach(t => {
+  t.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+    t.classList.add("active");
+    currentTab = t.dataset.tab;
+    document.getElementById("panelSearch").style.display = currentTab === "search" ? "block" : "none";
+    document.getElementById("panelSaved").style.display = currentTab === "saved" ? "block" : "none";
+    document.getElementById("panelHistory").style.display = currentTab === "history" ? "block" : "none";
+    if (currentTab === "saved") loadSaved();
+    if (currentTab === "history") loadHistory();
+  });
+});
+
+// ── Search ──
+async function doSearch() {
+  const query = document.getElementById("searchInput").value.trim();
+  if (!query) return;
+
+  const btn = document.getElementById("searchBtn");
+  btn.disabled = true;
+  btn.textContent = "搜索中...";
+  document.getElementById("searchResults").innerHTML = '<div class="loading-wrap"><div class="spinner"></div><p style="margin-top:12px">正在全网搜索 AI Skill...</p></div>';
+  document.getElementById("resultCount").textContent = "";
+
+  try {
+    const resp = await fetch("/api/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, max_results: 15 })
+    });
+    const data = await resp.json();
+    if (data.error) {
+      document.getElementById("searchResults").innerHTML = `<div class="empty"><div class="empty-icon">⚠️</div><p>${data.error}</p></div>`;
+      document.getElementById("resultCount").textContent = "";
+    } else {
+      searchResults = data.results;
+      document.getElementById("resultCount").textContent = `找到 ${data.count} 条结果，已自动分类`;
+      renderSearchResults(data.results);
+    }
+  } catch(e) {
+    document.getElementById("searchResults").innerHTML = `<div class="empty"><div class="empty-icon">❌</div><p>网络错误，请重试</p></div>`;
+  }
+
+  btn.disabled = false;
+  btn.textContent = "搜索";
+}
+
+// Enter to search
+document.getElementById("searchInput").addEventListener("keydown", e => {
+  if (e.key === "Enter") doSearch();
+});
+
+function renderSearchResults(results) {
+  const el = document.getElementById("searchResults");
+  if (!results.length) {
+    el.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>没有找到结果，试试换个关键词</p></div>';
+    return;
+  }
+  el.innerHTML = results.map((r, i) => {
+    const isSaved = savedIds.has(r.url);
+    const diffClass = r.difficulty === "进阶" ? "进阶" : r.difficulty === "专业" ? "专业" : "";
+    return `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <a class="card-title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a>
+          <div class="card-source">${esc(r.source)}</div>
+        </div>
+      </div>
+      <div class="card-snippet">${esc(r.snippet)}</div>
+      <div class="card-tags">
+        <span class="tag tag-cat">📁 ${esc(r.category)}</span>
+        <span class="tag tag-diff ${diffClass}">📊 ${esc(r.difficulty)}</span>
+        ${(r.tools||[]).map(t => `<span class="tag tag-tool">🔧 ${esc(t)}</span>`).join("")}
+      </div>
+      <div class="card-actions">
+        ${isSaved
+          ? `<button class="btn btn-saved" onclick="unsaveByUrl('${escJS(r.url)}')">✅ 已收藏</button>`
+          : `<button class="btn btn-save" onclick="saveResult(${i})">💾 收藏</button>`
+        }
+        <button class="btn" onclick="window.open('${escJS(r.url)}','_blank')">🔗 打开原文</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+// ── Save / Unsave ──
+async function saveResult(index) {
+  const r = searchResults[index];
+  if (!r) return;
+  try {
+    const resp = await fetch("/api/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(r)
+    });
+    const data = await resp.json();
+    if (data.status === "duplicate") {
+      toast("已保存过了");
+    } else {
+      savedIds.add(r.url);
+      toast("已收藏 ✅");
+      renderSearchResults(searchResults);
+      updateBadge();
+    }
+  } catch(e) {
+    toast("保存失败");
+  }
+}
+
+async function unsaveByUrl(url) {
+  try {
+    await fetch("/api/unsave", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({url}) });
+    savedIds.delete(url);
+    toast("已取消收藏");
+    renderSearchResults(searchResults);
+    updateBadge();
+  } catch(e) { toast("操作失败"); }
+}
+
+async function unsaveById(id) {
+  try {
+    await fetch("/api/unsave", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({id}) });
+    toast("已删除");
+    loadSaved();
+    updateBadge();
+  } catch(e) { toast("操作失败"); }
+}
+
+// ── Saved list ──
+async function loadSaved() {
+  const cat = document.getElementById("filterCat").value;
+  const diff = document.getElementById("filterDiff").value;
+  const search = document.getElementById("filterSearch").value;
+  const params = new URLSearchParams();
+  if (cat) params.set("category", cat);
+  if (diff) params.set("difficulty", diff);
+  if (search) params.set("search", search);
+
+  try {
+    const resp = await fetch(`/api/saved?${params}`);
+    const data = await resp.json();
+    updateBadge(data.total);
+    renderStats(data.stats);
+    renderSavedResults(data.results);
+  } catch(e) {
+    document.getElementById("savedResults").innerHTML = '<div class="empty"><p>加载失败</p></div>';
+  }
+}
+
+function renderStats(stats) {
+  const el = document.getElementById("statsBar");
+  if (!stats || !Object.keys(stats).length) { el.innerHTML = ""; return; }
+  el.innerHTML = Object.entries(stats).map(([k,v]) =>
+    `<button class="stat-chip" onclick="document.getElementById('filterCat').value='${escJS(k)}';loadSaved();">${k} (${v})</button>`
+  ).join("");
+}
+
+function renderSavedResults(results) {
+  const el = document.getElementById("savedResults");
+  if (!results.length) {
+    el.innerHTML = '<div class="empty"><div class="empty-icon">📂</div><p>还没有收藏任何 Skill，去搜一搜吧</p></div>';
+    return;
+  }
+  el.innerHTML = results.map(r => {
+    const diffClass = r.difficulty === "进阶" ? "进阶" : r.difficulty === "专业" ? "专业" : "";
+    return `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <a class="card-title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a>
+          <div class="card-source">${esc(r.source)} · ${esc(r.saved_at?.slice(0,10))}</div>
+        </div>
+      </div>
+      <div class="card-snippet">${esc(r.snippet||"")}</div>
+      <div class="card-tags">
+        <span class="tag tag-cat">📁 ${esc(r.category)}</span>
+        <span class="tag tag-diff ${diffClass}">📊 ${esc(r.difficulty)}</span>
+        ${(r.tools||[]).map(t => `<span class="tag tag-tool">🔧 ${esc(t)}</span>`).join("")}
+      </div>
+      <input class="note-input" placeholder="添加备注..." value="${esc(r.notes||'')}" onchange="updateNote(${r.id}, this.value)">
+      <div class="card-actions">
+        <button class="btn btn-danger" onclick="unsaveById(${r.id})">🗑 删除</button>
+        <button class="btn" onclick="window.open('${escJS(r.url)}','_blank')">🔗 打开</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+async function updateNote(id, notes) {
+  await fetch("/api/notes", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({id, notes}) });
+  toast("备注已保存");
+}
+
+// ── Export ──
+function exportData(format) {
+  window.open(`/api/export?format=${format}`, "_blank");
+}
+
+// ── History ──
+async function loadHistory() {
+  try {
+    const resp = await fetch("/api/history");
+    const data = await resp.json();
+    const el = document.getElementById("historyResults");
+    if (!data.length) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">🕐</div><p>暂无搜索记录</p></div>';
+      return;
+    }
+    el.innerHTML = data.map(r => `
+      <div class="history-item">
+        <span class="history-query" onclick="document.getElementById('searchInput').value='${escJS(r.query)}';doSearch();">${esc(r.query)}</span>
+        <span class="history-time">${esc(r.searched_at?.slice(0,16))} · ${r.result_count}条</span>
+      </div>
+    `).join("");
+  } catch(e) {}
+}
+
+// ── Badge ──
+function updateBadge(count) {
+  const badge = document.getElementById("savedBadge");
+  if (count !== undefined) {
+    badge.textContent = `(${count})`;
+  } else {
+    fetch("/api/saved?per_page=1").then(r=>r.json()).then(d=>{badge.textContent=`(${d.total||0})`;});
+  }
+}
+updateBadge();
+
+// ── Debounced search in saved ──
+let debounceTimer;
+function debounceSearch() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(loadSaved, 400);
+}
+
+// ── Toast ──
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 2000);
+}
+
+// ── Escape ──
+function esc(s) { return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function escJS(s) { return (s||"").replace(/\\/g,"\\\\").replace(/'/g,"\\'").replace(/"/g,"\\\""); }
+</script>
+</body>
+</html>
