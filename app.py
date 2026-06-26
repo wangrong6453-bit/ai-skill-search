@@ -122,6 +122,120 @@ def classify(text: str) -> dict:
     return {"category": category, "difficulty": difficulty, "tools": tools[:5]}
 
 
+# ── 搜索引擎（三层备用，无需 API Key） ──
+
+USER_AGENTS = [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
+]
+
+
+def _search_duckduckgo_html(query: str, max_results: int) -> list:
+    """直接请求 DuckDuckGo HTML 版，不走 API，不会被封"""
+    url = "https://html.duckduckgo.com/html/"
+    headers = {
+        "User-Agent": random.choice(USER_AGENTS),
+        "Content-Type": "application/x-www-form-urlencoded",
+    }
+    try:
+        resp = requests.post(url, data={"q": query}, headers=headers, timeout=10)
+        soup = BeautifulSoup(resp.text, "html.parser")
+        results = []
+        for item in soup.select(".result")[:max_results]:
+            title_el = item.select_one(".result__title a")
+            snippet_el = item.select_one(".result__snippet")
+            if title_el:
+                href = title_el.get("href", "")
+                # DuckDuckGo 用重定向链接，从 uddg 参数中提取真实 URL
+                if "uddg=" in href:
+                    parsed = urllib.parse.urlparse(href)
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    href = qs.get("uddg", [href])[0]
+                results.append({
+                    "title": title_el.get_text(strip=True),
+                    "href": href,
+                    "snippet": snippet_el.get_text(strip=True) if snippet_el else "",
+                })
+        return results
+    except Exception:
+        return []
+
+
+def _search_bing(query: str, max_results: int) -> list:
+    """Bing 搜索备用"""
+    url = "https://www.bing.com/search"
+    headers = {"User-Agent": random.choice(USER_AGENTS)}
+    try:
+        resp = requests.get(url, params={"q": query}, headers=headers, timeout=10)
+        soup = BeautifulSoup(resp.text, "html.parser")
+        results = []
+        for item in soup.select("li.b_algo")[:max_results]:
+            title_el = item.select_one("h2 a")
+            snippet_el = item.select_one(".b_caption p")
+            if title_el:
+                results.append({
+                    "title": title_el.get_text(strip=True),
+                    "href": title_el.get("href", ""),
+                    "snippet": snippet_el.get_text(strip=True) if snippet_el else "",
+                })
+        return results
+    except Exception:
+        return []
+
+
+def _search_google(query: str, max_results: int) -> list:
+    """Google 搜索备用"""
+    url = "https://www.google.com/search"
+    headers = {"User-Agent": random.choice(USER_AGENTS)}
+    try:
+        resp = requests.get(url, params={"q": query, "hl": "zh-CN"}, headers=headers, timeout=10)
+        soup = BeautifulSoup(resp.text, "html.parser")
+        results = []
+        for item in soup.select("div.g")[:max_results]:
+            title_el = item.select_one("h3")
+            link_el = item.select_one("a")
+            snippet_els = item.select("div.VwiC3b span, span.aCOpRe span")
+            snippet = ""
+            for s in snippet_els:
+                text = s.get_text(strip=True)
+                if len(text) > 20:
+                    snippet = text
+                    break
+            if title_el and link_el:
+                href = link_el.get("href", "")
+                if href.startswith("/url?q="):
+                    href = href.split("/url?q=")[1].split("&")[0]
+                    href = urllib.parse.unquote(href)
+                results.append({
+                    "title": title_el.get_text(strip=True),
+                    "href": href,
+                    "snippet": snippet,
+                })
+        return results
+    except Exception:
+        return []
+
+
+def do_search(query: str, max_results: int = 15) -> list:
+    """三引擎依次尝试，哪个先返回结果用哪个"""
+    engines = [
+        ("DuckDuckGo", lambda: _search_duckduckgo_html(query, max_results)),
+        ("Bing", lambda: _search_bing(query, max_results)),
+        ("Google", lambda: _search_google(query, max_results)),
+    ]
+    for name, fn in engines:
+        try:
+            results = fn()
+            if results:
+                print(f"[搜索] {name} 返回 {len(results)} 条")
+                return results
+        except Exception as e:
+            print(f"[搜索] {name} 失败: {e}")
+            continue
+    return []
+
+
 # ── 搜索 API ──
 
 @app.route("/api/search", methods=["POST"])
@@ -133,34 +247,30 @@ def search():
     if not query:
         return jsonify({"error": "请输入搜索关键词"}), 400
 
-    # 拼接搜索词，限定AI Skill相关
-    full_query = f"{query} AI教程 AI技巧 AI工具使用方法"
+    full_query = f"{query} AI教程 AI技巧"
+
+    raw_results = do_search(full_query, max_results)
+    if not raw_results:
+        return jsonify({"error": "所有搜索引擎均无响应，请稍后重试"}), 500
 
     results = []
-    try:
-        with DDGS() as ddgs:
-            for r in ddgs.text(full_query, max_results=max_results):
-                title = r.get("title", "")
-                body = r.get("body", "")
-                href = r.get("href", "")
+    for r in raw_results:
+        title = r.get("title", "")
+        snippet = r.get("snippet", "")
+        href = r.get("href", "")
+        combined = f"{title} {snippet}"
+        meta = classify(combined)
 
-                # 合并标题和摘要用于分类
-                combined = f"{title} {body}"
-                meta = classify(combined)
+        results.append({
+            "title": title,
+            "url": href,
+            "snippet": snippet[:300] if snippet else "",
+            "category": meta["category"],
+            "difficulty": meta["difficulty"],
+            "tools": meta["tools"],
+            "source": _extract_domain(href),
+        })
 
-                results.append({
-                    "title": title,
-                    "url": href,
-                    "snippet": body[:300],
-                    "category": meta["category"],
-                    "difficulty": meta["difficulty"],
-                    "tools": meta["tools"],
-                    "source": _extract_domain(href),
-                })
-    except Exception as e:
-        return jsonify({"error": f"搜索出错: {str(e)}"}), 500
-
-    # 记录搜索历史
     conn = get_db()
     conn.execute(
         "INSERT INTO search_history (query, result_count, searched_at) VALUES (?, ?, ?)",
